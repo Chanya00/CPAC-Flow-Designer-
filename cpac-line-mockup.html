@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CPAC LINE Chat Flow Mockup — GRC Review Tool</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{font-family:'Segoe UI',Sarabun,'Noto Sans Thai',sans-serif;font-size:13px;background:#f0f2f5}
+  .app{display:flex;height:100vh;overflow:hidden}
+  .sidebar{width:240px;flex-shrink:0;background:#fff;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;overflow:hidden}
+  .chat-panel{flex:1;display:flex;flex-direction:column;min-width:0}
+  .grc-panel{width:300px;flex-shrink:0;background:#fff;border-left:1px solid #e5e7eb;display:flex;flex-direction:column;overflow:hidden}
+  .scroll{overflow-y:auto}
+  .scroll::-webkit-scrollbar{width:4px}
+  .scroll::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.12);border-radius:4px}
+  input,select,textarea,button{font-family:inherit;font-size:13px}
+  textarea{resize:none}
+  .badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:600;white-space:nowrap}
+  .btn{cursor:pointer;border:none;display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:6px;font-size:12px;transition:opacity 0.15s}
+  .btn:hover{opacity:0.82}
+  .stage-item{width:100%;text-align:left;padding:7px 12px;display:flex;align-items:flex-start;gap:7px;cursor:pointer;transition:background 0.1s;border:none;background:none;border-right:3px solid transparent}
+  .stage-item:hover{background:#f5f3ff}
+  .stage-item.active{background:#f3f0ff;border-right-color:#7c3aed}
+  .bubble{padding:8px 11px;border-radius:14px;cursor:pointer;border:2px solid transparent;transition:border-color 0.15s;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .bubble:hover{filter:brightness(0.97)}
+  .bubble.sel{border-color:#7c3aed;box-shadow:0 0 0 3px rgba(124,58,237,0.15)}
+  .field-label{font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;display:block}
+  .field-input{width:100%;border:1px solid #d1d5db;border-radius:6px;padding:5px 8px;font-size:12px;outline:none;transition:border-color 0.15s;background:#fff}
+  .field-input:focus{border-color:#7c3aed;box-shadow:0 0 0 2px rgba(124,58,237,0.1)}
+  .action-card{background:white;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;margin-top:6px;min-width:180px;max-width:220px;box-shadow:0 1px 4px rgba(0,0,0,0.07)}
+  .action-card-hd{background:#06C755;color:white;padding:6px 10px;font-size:11px;font-weight:700}
+  .action-btn{display:block;width:100%;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:5px 8px;font-size:11px;cursor:pointer;text-align:center;margin:2px 0;transition:background 0.12s;font-family:inherit}
+  .action-btn:hover{background:#e6f9ee;color:#065f46}
+  .tag-chip{display:inline-flex;align-items:center;padding:2px 7px;border-radius:9px;font-size:10px;cursor:pointer;border:1px solid;margin:2px;transition:all 0.12s;font-family:inherit}
+  .quick-reply{display:inline-flex;align-items:center;justify-content:center;padding:7px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#1e40af;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,0.06)}
+  .quick-reply:hover{background:#eff6ff;border-color:#93c5fd}
+  .line-form-card{background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:14px;box-shadow:0 10px 24px rgba(15,23,42,0.1)}
+  .line-form-section{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px 14px;box-shadow:0 4px 10px rgba(15,23,42,0.06)}
+  .line-form-chip{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 12px;border:1px solid #dbe3ea;border-radius:999px;background:#fff;color:#4b5563;font-size:11px;font-weight:600}
+  .line-form-chip.sel{border-color:#f97316;background:#fff7ed;color:#ea580c}
+  .line-form-chip.blue{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState, useEffect, useRef} = React;
+const mkId = () => Math.random().toString(36).slice(2, 9);
+
+const STATUS_STYLE = {
+  "Draft":           {bg:"#f3f4f6", color:"#4b5563"},
+  "Need GRC Review": {bg:"#fef3c7", color:"#92400e"},
+  "Approved":        {bg:"#d1fae5", color:"#065f46"},
+  "Need Revision":   {bg:"#fee2e2", color:"#991b1b"},
+};
+const RISK_STYLE = {
+  "Low":    {bg:"#d1fae5", color:"#065f46"},
+  "Medium": {bg:"#fef3c7", color:"#92400e"},
+  "High":   {bg:"#fee2e2", color:"#991b1b"},
+};
+const ALL_TAGS    = ["Product Info","Price","Legal","Payment","Technical Advice","Commitment","Personal Data","Promotion","Safety"];
+const ALL_STATUS  = ["Draft","Need GRC Review","Approved","Need Revision"];
+const ALL_RISK    = ["Low","Medium","High"];
+const SPK_LABEL   = {customer:"ลูกค้า", osr:"OSR", ai:"AI Assistant", system:"ระบบ"};
+
+/* ──────────────────────────────────────────────────
+   DEFAULT SCENARIO DATA
+────────────────────────────────────────────────── */
+const DEFAULT = {
+  scenarioName: "ลูกค้าสอบถามคอนกรีตสำหรับงานพื้นโรงงาน",
+  stages: [
+    { id:"s1", name:"เริ่มต้นสนทนา", status:"Need GRC Review", messages:[
+      { id:"m1a", speaker:"customer", text:"สวัสดีครับ สนใจสั่งคอนกรีตสำหรับเทพื้นโรงงาน อยากสอบถามรายละเอียดครับ", intent:"initial_inquiry", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info"], grcComment:"", edited:false },
+      { id:"m1b", speaker:"ai",       text:"สวัสดีครับ ยินดีให้ข้อมูลเบื้องต้นครับ เดี๋ยวระบบจะช่วยรวบรวมข้อมูลสำคัญ และ OSR จะช่วยตรวจสอบรายละเอียดก่อนเสนอราคาให้อีกครั้งครับ", intent:"welcome_response", riskLevel:"Low", approvalStatus:"Need GRC Review", tags:["Product Info"], grcComment:"ควรระบุว่า OSR จะติดต่อภายในกี่ชั่วโมง", edited:false },
+      { id:"m1c", speaker:"system",   text:"ระบบส่งต่อข้อมูลให้ OSR ประจำพื้นที่", intent:"system_notify", riskLevel:"Low", approvalStatus:"Approved", tags:[], grcComment:"", edited:false },
+      { id:"m1d", speaker:"osr",      text:"สวัสดีครับ ผมเป็นผู้ดูแลพื้นที่ ขอสอบถามข้อมูลหน้างานเพิ่มเติมเพื่อแนะนำสินค้าให้เหมาะสมครับ", intent:"osr_greeting", riskLevel:"Low", approvalStatus:"Approved", tags:["Product Info"], grcComment:"", edited:false },
+    ]},
+    { id:"s2", name:"เก็บข้อมูลหน้างาน", status:"Draft", messages:[
+      { id:"m2a", speaker:"osr", text:"เพื่อให้ระบบแนะนำสินค้าและโรงงานที่ใกล้พื้นที่ที่สุด รบกวนแชร์ Location เป็นลิงก์จาก Google Maps ได้เลยครับ", intent:"location_request", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info"], grcComment:"", edited:false,
+        actionCard:{ type:"menu", title:"ข้อมูลที่ต้องส่ง", buttons:["📍 แชร์ Google Maps Link","📎 แนบรูปหน้างานเพิ่ม","📞 ให้ OSR ช่วยกรอกแทน"] }},
+      { id:"m2b", speaker:"customer", text:"ส่ง location หน้างานแล้วครับ\nhttps://maps.app.goo.gl/chiangmai-cpac-demo", intent:"google_maps_link_share", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info"], grcComment:"", edited:false,
+        actionCard:{ type:"location", mapLabel:"Google Maps", address:"69 1 ตำบล ฟ้าฮ่าม เมืองเชียงใหม่ 50000 ประเทศไทย", meta:"เมืองเชียงใหม่, เชียงใหม่", cta:"ตำแหน่งที่ตั้ง" }},
+      { id:"m2c", speaker:"ai",  text:"✨ น้องวางใจขอแนะนำสินค้าสำหรับพื้นที่ เมืองเชียงใหม่ เชียงใหม่\nระยะจัดส่งประมาณ 5.98 กม. ดังนี้ครับ\n\n🚚 รถโม่ (ขนาดใหญ่)\n1. คอนกรีตกำลังอัด 240 กก./ตร.ซม. ราคา 2,239.94 บาท\n2. คอนกรีตกำลังอัด 280 กก./ตร.ซม. ราคา 2,280 บาท\n3. คอนกรีตกำลังอัด 320 กก./ตร.ซม. ราคา 2,370.05 บาท\n4. CPAC Super Plus กำลังอัด 320 กก./ตร.ซม. ราคา 2,410.01 บาท", intent:"location_based_product_recommendation", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info","Price"], grcComment:"", edited:false,
+        actionCard:{ type:"quickReply", title:"ข้อมูลสินค้าและการใช้งาน", buttons:["ข้อมูลสินค้าและการใช้งาน","เข้า AI Mode ให้ความรู้สินค้า","สร้างหน่วยงาน/ใบเสนอราคา","ติดต่อ OSR พื้นที่"] }},
+    ]},
+    { id:"s3", name:"AI Mode ให้ความรู้สินค้า", status:"Need GRC Review", messages:[
+      { id:"m3a", speaker:"customer", text:"พื้นโรงงานควรใช้คอนกรีตแบบไหนครับ", intent:"product_knowledge_request", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info","Technical Advice"], grcComment:"", edited:false },
+      { id:"m3b", speaker:"ai", text:"สำหรับงานพื้นโรงงาน โดยทั่วไปต้องดูทั้งกำลังอัด การขัดผิว การหดตัว การแตกร้าว และวิธีการเทครับ ถ้าเป็นพื้นที่รับน้ำหนักหรือมีรถ Forklift ใช้งาน ควรให้ทีมตรวจแบบและวิธีทำงานก่อน เพื่อเลือก Mix ที่เหมาะสม ไม่ควรดูเฉพาะกำลังอัดอย่างเดียวครับ", intent:"product_knowledge_response", riskLevel:"Low", approvalStatus:"Need GRC Review", tags:["Product Info","Technical Advice"], grcComment:"✅ เหมาะสม: ให้ข้อมูลทั่วไป ไม่รับประกันผล ส่งต่อให้ทีมตรวจสอบ", edited:false, isAiMode:true },
+      { id:"m3c", speaker:"ai", text:"ความต่างระหว่างคอนกรีตทั่วไปกับ HVP:\n• ทั่วไป: เน้นกำลังอัดตามมาตรฐาน ราคาเข้าถึงได้\n• HVP: ออกแบบตาม Performance จริง เช่น Slump Retention, ลดการแตกร้าว, Surface Quality สูง เหมาะกับงานที่ต้องการความทนทานพิเศษ", intent:"hvp_explanation", riskLevel:"Low", approvalStatus:"Need GRC Review", tags:["Product Info","Technical Advice"], grcComment:"", edited:false, isAiMode:true },
+      { id:"m3d", speaker:"customer", text:"ราคา HVP สูงกว่าทั่วไปมากไหมครับ", intent:"price_inquiry", riskLevel:"Medium", approvalStatus:"Need GRC Review", tags:["Price"], grcComment:"", edited:false },
+      { id:"m3e", speaker:"ai", text:"ราคาขึ้นกับหลายปัจจัยครับ ได้แก่ พื้นที่จัดส่ง ระยะทาง ปริมาณ สเปกสินค้า และเงื่อนไขหน้างาน ระบบจะยังไม่ยืนยันราคาจนกว่า OSR จะตรวจสอบข้อมูลครบถ้วนครับ", intent:"price_caution_response", riskLevel:"Medium", approvalStatus:"Need GRC Review", tags:["Price","Legal"], grcComment:"⚠️ AI ห้ามรับประกันราคาก่อนระบบยืนยัน — ข้อความนี้ผ่าน ✅", edited:false, isAiMode:true },
+    ]},
+    { id:"s4", name:"สร้างหน่วยงาน / ใบเสนอราคา", status:"Draft", messages:[
+      { id:"m4a", speaker:"customer", text:"ขอสร้างหน่วยงานและใบเสนอราคาครับ", intent:"create_site_and_quote_request", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info"], grcComment:"", edited:false },
+      { id:"m4b", speaker:"ai", text:"ได้ครับ กรุณาตรวจสอบข้อมูลโครงการและการใช้งานด้านล่าง แล้วกดบันทึกเพื่อให้น้องวางใจวิเคราะห์และสร้างหน่วยงานครับ", intent:"site_form_prompt", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info","Personal Data"], grcComment:"", edited:false,
+        actionCard:{ type:"siteForm" }},
+      { id:"m4c", speaker:"system", text:"ระบบกำลังบันทึกและวิเคราะห์ข้อมูลโครงการ เพื่อสร้าง Site Code และใบเสนอราคา", intent:"site_form_submit", riskLevel:"Low", approvalStatus:"Approved", tags:[], grcComment:"", edited:false },
+      { id:"m4d", speaker:"ai", text:"น้องวางใจได้สร้างรหัสหน่วยงานพร้อมใบเสนอราคาเรียบร้อยครับ ✅\n------------------------------\nสรุปรายละเอียดโครงการดังนี้ 🏢\nบ้านเดี่ยว/ที่พักอาศัย ซอยบ้านไร่ เมือง ชม. ช่างอ้น ดอนเมือง\nSite Code: L011577\nประเภทรถ: รถโม่ใหญ่", intent:"site_created_summary", riskLevel:"Low", approvalStatus:"Draft", tags:["Product Info","Price","Personal Data"], grcComment:"", edited:false,
+        actionCard:{ type:"quotePreview" }},
+    ]},
+    { id:"s5", name:"แจ้งราคาและเงื่อนไข", status:"Need GRC Review", messages:[
+      { id:"m5a", speaker:"osr", text:"ผมดึงรายการสินค้าที่เหมาะกับหน้างานและเงื่อนไขจัดส่งจากระบบให้แล้วครับ สามารถใช้ใบเสนอราคานี้คุยต่อกับลูกค้าได้เลย", intent:"price_check", riskLevel:"Low", approvalStatus:"Approved", tags:["Price"], grcComment:"", edited:false },
+      { id:"m5b", speaker:"ai", text:"ใบเสนอราคานี้เป็นรายการที่ระบบจัดให้ตามพื้นที่ ประเภทงาน และปริมาณประเมิน หากต้องการปรับสเปกหรือจำนวนคิว น้องวางใจจะอัปเดตราคาให้ใหม่ครับ", intent:"quote_ready_response", riskLevel:"Medium", approvalStatus:"Need GRC Review", tags:["Price","Legal"], grcComment:"⚠️ GRC: ต้องระวังไม่ให้ AI แจ้งราคาสุดท้ายเองโดยไม่มีระบบยืนยัน — ผ่าน ✅", edited:false,
+        actionCard:{ type:"quickReply", title:"ทำรายการต่อ", buttons:["ดูใบเสนอราคาเต็ม","ปรับข้อมูลโครงการ","ให้ OSR ติดต่อกลับ","ยืนยันสร้างหน่วยงาน"] }},
+      { id:"m5c", speaker:"system", text:"ระบบออกใบเสนอราคาเลขที่ CP201909250001 และผูกกับ Site Code L011577 เรียบร้อย", intent:"price_fetch", riskLevel:"Low", approvalStatus:"Approved", tags:[], grcComment:"", edited:false },
+    ]},
+    { id:"s6", name:"สรุปคำสั่งซื้อ", status:"Draft", messages:[
+      { id:"m6a", speaker:"system", text:"ระบบสร้าง Draft Order Summary", intent:"order_created", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m6b", speaker:"ai", text:"📋 สรุปคำสั่งซื้อ (Draft)\n\n👤 ลูกค้า: คุณสมชาย เจริญยิ่ง\n🏗️ โครงการ: โรงงาน ABC สมุทรปราการ\n📍 สถานที่: ต.บางพลี จ.สมุทรปราการ\n🏷️ สินค้า: คอนกรีตผสมเสร็จ 240 ksc\n📦 ปริมาณ: 200 คิว\n📅 วันที่เท: 20 มิ.ย. 69\n🚛 วิธีเท: Pump\n💰 ราคาเบื้องต้น: รอยืนยัน\n💳 เงื่อนไข: เครดิต 30 วัน (รอตรวจสอบ)\n📝 หมายเหตุ: —", intent:"order_summary", riskLevel:"Medium", approvalStatus:"Need GRC Review", tags:["Price","Payment","Personal Data"], grcComment:"⚠️ ราคายัง 'รอยืนยัน' — เหมาะสม ไม่ lock ราคาก่อนเวลา ✅", edited:false,
+        actionCard:{ type:"confirm", buttons:["✅ ยืนยันข้อมูล","✏️ แก้ไขข้อมูล","📞 ให้ OSR ติดต่อกลับ"] }},
+    ]},
+    { id:"s7", name:"ยืนยันวันเท / Booking", status:"Draft", messages:[
+      { id:"m7a", speaker:"osr", text:"ข้อมูลครบแล้วครับ ผมจะตรวจสอบคิวรถและช่วงเวลาจัดส่งให้ หากยืนยันได้แล้วจะแจ้ง Booking กลับไปครับ", intent:"booking_process", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m7b", speaker:"system", text:"ระบบตรวจสอบคิวจัดส่ง — กำลังประมวลผล", intent:"queue_check", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m7c", speaker:"ai", text:"สถานะตอนนี้: ⏳ รอตรวจสอบคิวจัดส่งจาก OSR", intent:"booking_status", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m7d", speaker:"osr", text:"✅ Booking ยืนยันแล้วครับ วันที่ 20 มิ.ย. 69 เวลา 07:00–12:00 น. รถจะเริ่มออกจากโรงงาน 06:30 น.", intent:"booking_confirmed", riskLevel:"Low", approvalStatus:"Draft", tags:["Commitment"], grcComment:"⚠️ มีการ Commit วันและเวลา — ต้องตรวจสอบว่า OSR มีอำนาจยืนยันหรือไม่", edited:false },
+    ]},
+    { id:"s8", name:"ติดตามจัดส่ง", status:"Draft", messages:[
+      { id:"m8a", speaker:"customer", text:"รถออกหรือยังครับ", intent:"delivery_tracking", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m8b", speaker:"ai", text:"ผมตรวจสอบสถานะให้ครับ หากข้อมูล GPS พร้อมใช้งาน ระบบจะแสดงสถานะรถให้ทราบ แต่หากมีความคลาดเคลื่อน OSR จะช่วยประสานงานให้ครับ", intent:"tracking_response", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false,
+        actionCard:{ type:"tracking", buttons:["🚛 ดูสถานะรถ","📞 ติดต่อ OSR","⚠️ แจ้งปัญหาหน้างาน"] }},
+      { id:"m8c", speaker:"system", text:"🚛 รถเที่ยวที่ 1 — ออกจากโรงงาน 07:15 น. | ETA: 08:00 น.", intent:"gps_update", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+    ]},
+    { id:"s9", name:"eDP / ลงนาม", status:"Draft", messages:[
+      { id:"m9a", speaker:"system", text:"📄 DP พร้อมให้ลูกค้าตรวจสอบและลงนาม", intent:"dp_ready", riskLevel:"Low", approvalStatus:"Draft", tags:["Legal","Payment"], grcComment:"", edited:false },
+      { id:"m9b", speaker:"ai", text:"หลังจากรับคอนกรีตแล้ว รบกวนตรวจสอบข้อมูลในเอกสาร DP และลงนามผ่านระบบครับ หากข้อมูลไม่ถูกต้อง กรุณาแจ้ง OSR ก่อนยืนยัน", intent:"dp_signing", riskLevel:"Medium", approvalStatus:"Need GRC Review", tags:["Legal","Payment"], grcComment:"⚠️ ต้องมั่นใจว่า DP มีข้อมูลครบ และลูกค้าเข้าใจเงื่อนไขก่อนลงนาม", edited:false,
+        actionCard:{ type:"dp", buttons:["📄 เปิด DP","✍️ ลงนาม","❌ แจ้งข้อมูลไม่ถูกต้อง"] }},
+    ]},
+    { id:"s10", name:"ชำระเงิน", status:"Need GRC Review", messages:[
+      { id:"m10a", speaker:"ai", text:"ระบบจะแสดงยอดชำระและช่องทางการชำระเงินตามเงื่อนไขของลูกค้า หากมีข้อสงสัยเรื่องเอกสารหรือยอดชำระ สามารถให้ OSR ตรวจสอบก่อนชำระได้ครับ", intent:"payment_instructions", riskLevel:"High", approvalStatus:"Need GRC Review", tags:["Payment","Legal"], grcComment:"🔴 HIGH RISK: ห้าม AI เปลี่ยนเงื่อนไขเครดิตหรือรับปากเรื่องการชำระเงินเอง — ต้องผ่าน OSR และระบบเท่านั้น", edited:false },
+      { id:"m10b", speaker:"system", text:"💳 ยอดชำระ: รอยืนยันจากระบบ | เงื่อนไข: เครดิต 30 วัน", intent:"payment_summary", riskLevel:"High", approvalStatus:"Need GRC Review", tags:["Payment"], grcComment:"", edited:false },
+    ]},
+    { id:"s11", name:"ปิดงาน / Feedback", status:"Draft", messages:[
+      { id:"m11a", speaker:"system", text:"✅ งานเสร็จสมบูรณ์ | ส่งทั้งหมด 200 คิว | 20 มิ.ย. 69", intent:"job_complete", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false },
+      { id:"m11b", speaker:"ai", text:"ขอบคุณที่ใช้บริการ CPAC ครับ หลังจบงานสามารถให้คะแนนการให้บริการ หรือแจ้งข้อเสนอแนะเพื่อให้ทีมปรับปรุงได้ครับ 🙏", intent:"job_close", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false,
+        actionCard:{ type:"feedback", buttons:["⭐ ให้คะแนนบริการ","⚠️ แจ้งปัญหา","📋 ขอใบเสนอราคางานถัดไป"] }},
+    ]},
+  ]
+};
+
+/* ──────────────────────────────────────────────────
+   HELPERS
+────────────────────────────────────────────────── */
+function fmtTime(sec) {
+  return `${Math.floor(sec/60).toString().padStart(2,"0")}:${(sec%60).toString().padStart(2,"0")}`;
+}
+
+function renderRichText(text) {
+  const parts = String(text || "").split(/(https?:\/\/[^\s]+)/g);
+  return parts.map((part, i) => (
+    /^https?:\/\/[^\s]+$/.test(part)
+      ? <a key={i} href={part} target="_blank" rel="noreferrer" style={{color:"inherit",textDecoration:"underline",fontWeight:600}}>{part}</a>
+      : <React.Fragment key={i}>{part}</React.Fragment>
+  ));
+}
+
+/* ──────────────────────────────────────────────────
+   ACTION CARD COMPONENT
+────────────────────────────────────────────────── */
+function ActionCard({card}) {
+  if (card.type === "location") {
+    return (
+      <div className="action-card" style={{maxWidth:280,borderRadius:22,overflow:"hidden"}}>
+        <div style={{height:126,background:"linear-gradient(180deg,#f8fafc,#eef2ff)",position:"relative",borderBottom:"1px solid #d1d5db"}}>
+          <div style={{position:"absolute",inset:0,opacity:0.75,backgroundImage:"linear-gradient(90deg,rgba(148,163,184,.18) 1px,transparent 1px), linear-gradient(rgba(148,163,184,.18) 1px,transparent 1px)",backgroundSize:"28px 28px"}}/>
+          <div style={{position:"absolute",left:18,top:18,right:18,bottom:18,borderRadius:16,background:"rgba(255,255,255,0.72)",border:"1px solid rgba(148,163,184,.3)"}}/>
+          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-58%)",fontSize:34}}>📍</div>
+          <div style={{position:"absolute",left:12,bottom:10,fontSize:11,fontWeight:700,color:"#2563eb"}}>{card.mapLabel || "Google Maps"}</div>
+        </div>
+        <div style={{background:"#9fe58e",padding:"14px 14px 12px",color:"#166534"}}>
+          <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.03em",opacity:0.8,marginBottom:6}}>สถานที่หน้างาน</div>
+          <div style={{fontSize:13,fontWeight:700,lineHeight:1.45}}>{card.address}</div>
+          {card.meta && <div style={{fontSize:11,marginTop:7,opacity:0.8}}>{card.meta}</div>}
+        </div>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"12px 14px",background:"#8ddd79",color:"#166534",fontWeight:700,fontSize:12}}>
+          <span>🟢 {card.cta || "เปิดตำแหน่งที่ตั้ง"}</span>
+          <span style={{fontSize:16,lineHeight:1}}>›</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (card.type === "siteForm") {
+    return (
+      <div className="line-form-card" style={{maxWidth:320,marginTop:8}}>
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+            <div style={{fontSize:13,fontWeight:800,color:"#0369a1"}}>📍 ที่อยู่โครงการ</div>
+            <button className="action-btn" style={{width:"auto",margin:0,padding:"5px 10px",borderRadius:999,color:"#0369a1",background:"#fff"}}>แก้ไข</button>
+          </div>
+          <div style={{border:"1px solid #e5e7eb",borderRadius:12,padding:"10px 12px"}}>
+            <div style={{fontSize:12,fontWeight:700,color:"#111827",marginBottom:6}}>โครงการใหม่ : 13/12/65, 13:34:00 น.</div>
+            <div style={{fontSize:11,color:"#6b7280",lineHeight:1.5}}>เลขที่ 1 อำเภอเมือง ถนนคุณหลวง จังหวัดนครปฐม</div>
+          </div>
+        </div>
+
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:4}}>🏢 กลุ่มการใช้งาน</div>
+          <div style={{fontSize:11,color:"#6b7280",marginBottom:10}}>เลือกประเภทโครงการหลัก</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+            <div className="line-form-chip blue">ที่พักอาศัย</div>
+            <div className="line-form-chip">อาคารพาณิชย์</div>
+            <div className="line-form-chip">ที่พัก/โรงแรม</div>
+            <div className="line-form-chip">อุตสาหกรรม</div>
+            <div className="line-form-chip" style={{gridColumn:"1 / -1"}}>สาธารณูปโภค</div>
+          </div>
+        </div>
+
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:4}}>🧱 ประเภทงาน</div>
+          <div style={{fontSize:11,color:"#6b7280",marginBottom:10}}>เลือกงานย่อย</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+            <div className="line-form-chip blue">เทพื้น</div>
+            <div className="line-form-chip">ปรับปรุงพื้นเดิม</div>
+            <div className="line-form-chip">ลานจอดรถ</div>
+            <div className="line-form-chip">ทางเดิน/ทางรถเข้า</div>
+            <div className="line-form-chip">ฐานรากเล็ก</div>
+            <div className="line-form-chip">งานซ่อม/แก้ไข</div>
+          </div>
+        </div>
+
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:8}}>📐 ขนาดพื้นที่</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:8}}>
+            <div><div style={{fontSize:10,color:"#6b7280"}}>กว้าง</div><div style={{fontSize:22,fontWeight:800,color:"#111827"}}>100</div><div style={{fontSize:10,color:"#6b7280"}}>ม.</div></div>
+            <div><div style={{fontSize:10,color:"#6b7280"}}>ยาว</div><div style={{fontSize:22,fontWeight:800,color:"#111827"}}>100</div><div style={{fontSize:10,color:"#6b7280"}}>ม.</div></div>
+            <div><div style={{fontSize:10,color:"#6b7280"}}>หนา</div><div style={{fontSize:18,fontWeight:800,color:"#111827"}}>อื่นๆ</div><div style={{fontSize:10,color:"#6b7280"}}>ระบุ 50 ซม.</div></div>
+          </div>
+          <div style={{fontSize:11,color:"#6b7280"}}>ระบบประเมินน้ำหนักได้ประมาณ 200 คิว</div>
+        </div>
+
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:8}}>💬 ปริมาณประเมิน</div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
+            <div style={{width:40,height:40,borderRadius:8,background:"#1d4ed8",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24}}>−</div>
+            <div style={{flex:1,textAlign:"center"}}>
+              <div style={{fontSize:34,fontWeight:800,color:"#1f2937",lineHeight:1}}>200</div>
+              <div style={{fontSize:12,color:"#6b7280",marginTop:4}}>ลบ.ม.</div>
+            </div>
+            <div style={{width:40,height:40,borderRadius:8,background:"#1d4ed8",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24}}>+</div>
+          </div>
+        </div>
+
+        <div className="line-form-section" style={{marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:4}}>✨ ความต้องการพิเศษ</div>
+          <div style={{fontSize:11,color:"#6b7280",marginBottom:10}}>ระบุเพิ่มหรือไม่ก็ได้ (Optional)</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
+            <div className="line-form-chip sel">พื้นที่แคบ</div>
+            <div className="line-form-chip">รถเข้าสะดวก</div>
+            <div className="line-form-chip">ในอาคาร</div>
+            <div className="line-form-chip">กลางแจ้ง</div>
+            <div className="line-form-chip">เขตเมืองรถติด</div>
+            <div className="line-form-chip">ต้องการทำงานเร็ว</div>
+          </div>
+          <div style={{fontSize:13,fontWeight:800,color:"#0369a1",marginBottom:8}}>🧪 คุณสมบัติพิเศษ</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+            <div className="line-form-chip blue">ผิวสวย</div>
+            <div className="line-form-chip">จบงานเร็ว/ถอดแบบเร็ว</div>
+            <div className="line-form-chip">ลดรอยแตกร้าว</div>
+            <div className="line-form-chip">ทนน้ำ/ความชื้น</div>
+            <div className="line-form-chip">ทนรถหนัก</div>
+            <div className="line-form-chip">งานเทกลางคืน</div>
+          </div>
+        </div>
+
+        <button style={{width:"100%",border:"none",background:"#0ea5e9",color:"#fff",fontSize:14,fontWeight:800,padding:"14px 16px",borderRadius:12,cursor:"pointer"}}>
+          บันทึกและวิเคราะห์ →
+        </button>
+      </div>
+    );
+  }
+
+  if (card.type === "quotePreview") {
+    return (
+      <div className="line-form-card" style={{maxWidth:340,marginTop:8,padding:0,overflow:"hidden"}}>
+        <div style={{padding:"14px 16px",borderBottom:"1px solid #e5e7eb",background:"linear-gradient(180deg,#ffffff,#f8fbff)"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
+            <div>
+              <div style={{fontSize:12,fontWeight:800,color:"#111827"}}>CPAC ผลิตภัณฑ์และวัสดุก่อสร้าง</div>
+              <div style={{fontSize:10,color:"#6b7280",marginTop:4,lineHeight:1.5}}>2/31 หมู่ 4 ตำบลคลองมะเดื่อ อำเภอเมือง จังหวัดสมุทรสาคร 74110</div>
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontSize:22,fontWeight:900,color:"#1d4ed8",lineHeight:1}}>ใบเสนอราคา</div>
+              <div style={{fontSize:10,color:"#374151",marginTop:6}}>เลขที่: CP201909250001</div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{padding:"14px 16px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}}>
+            <div style={{background:"#f8fafc",borderRadius:12,padding:"10px 12px"}}>
+              <div style={{fontSize:10,color:"#6b7280"}}>ลูกค้า</div>
+              <div style={{fontSize:15,fontWeight:800,color:"#111827",marginTop:2}}>คุณเม่น</div>
+              <div style={{fontSize:10,color:"#6b7280",marginTop:6}}>0813857896</div>
+            </div>
+            <div style={{background:"#f8fafc",borderRadius:12,padding:"10px 12px"}}>
+              <div style={{fontSize:10,color:"#6b7280"}}>ชื่อหน่วยงาน</div>
+              <div style={{fontSize:15,fontWeight:800,color:"#111827",marginTop:2}}>ideo นครปฐม</div>
+              <div style={{fontSize:10,color:"#6b7280",marginTop:6}}>Site Code: CP-4568</div>
+            </div>
+          </div>
+
+          <div style={{background:"#0284c7",color:"#fff",borderRadius:12,padding:"9px 12px",fontSize:11,fontWeight:800,marginBottom:8}}>
+            รายการสินค้า
+          </div>
+
+          {[
+            ["CPAC Super Plus กำลังอัด 280 กก./ตร.ซม.","รถโม่ใหญ่","1,500.00"],
+            ["CPAC Super Plus กำลังอัด 240 กก./ตร.ซม.","รถโม่ใหญ่","1,200.00"],
+            ["คอนกรีต กำลังอัด 240 กก./ตร.ซม.","รถโม่ใหญ่","1,300.00"]
+          ].map((item,i)=>(
+            <div key={i} style={{display:"grid",gridTemplateColumns:"40px 1fr auto",gap:10,padding:"10px 0",borderBottom:i===2?"none":"1px solid #e5e7eb"}}>
+              <div style={{borderRadius:10,background:"#f3f4f6",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,color:"#6b7280"}}>{String(i+1).padStart(2,"0")}</div>
+              <div>
+                <div style={{fontSize:12,fontWeight:800,color:"#111827",lineHeight:1.45}}>{item[0]}</div>
+                <div style={{fontSize:10,color:"#6b7280",marginTop:4}}>ประเภทรถ: {item[1]}</div>
+              </div>
+              <div style={{fontSize:12,fontWeight:900,color:"#111827",alignSelf:"center"}}>{item[2]} ฿</div>
+            </div>
+          ))}
+
+          <div style={{fontSize:10,color:"#6b7280",marginTop:10,lineHeight:1.6}}>
+            หมายเหตุ: ราคาต่อหน่วยรวมภาษีมูลค่าเพิ่มแล้ว และอาจเปลี่ยนตามระยะทาง/สภาพหน้างาน
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="action-card">
+      {card.title && <div className="action-card-hd">{card.title}</div>}
+      <div style={{padding:7}}>
+        {card.fields && card.fields.map((f,i) => (
+          <div key={i} style={{fontSize:11,color:"#374151",padding:"3px 2px",borderBottom:"1px solid #f3f4f6"}}>{f}</div>
+        ))}
+        {card.buttons && (
+          <div style={{display:"grid",gridTemplateColumns:card.type==="quickReply"?"1fr":"1fr 1fr",gap:3,marginTop:card.fields?5:0}}>
+            {card.buttons.map((b,i) => (
+              <button key={i} className={card.type==="quickReply"?"quick-reply":"action-btn"}>{b}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ──────────────────────────────────────────────────
+   MSG BUBBLE COMPONENT
+────────────────────────────────────────────────── */
+function MsgBubble({msg, selected, editId, editTxt, onSel, onEdit, onSaveEdit, onCancelEdit, onChangeTxt, onDel, onDup}) {
+  const isEdit = editId === msg.id;
+
+  if (msg.speaker === "system") {
+    return (
+      <div style={{display:"flex",justifyContent:"center",margin:"4px 0"}}>
+        <div onClick={onSel} style={{background:selected?"#ede9fe":"#e5e7eb",color:selected?"#5b21b6":"#6b7280",padding:"3px 14px",borderRadius:12,fontSize:11,cursor:"pointer",border:selected?"1.5px solid #a78bfa":"1.5px solid transparent",maxWidth:"70%",textAlign:"center"}}>
+          {msg.text}
+        </div>
+      </div>
+    );
+  }
+
+  const isRight  = msg.speaker === "osr" || msg.speaker === "ai";
+  const bgColor  = msg.isAiMode ? "#6d28d9" : msg.speaker==="osr" ? "#06C755" : msg.speaker==="ai" ? "#2563eb" : "#ffffff";
+  const txtColor = msg.speaker === "customer" ? "#1f2937" : "#ffffff";
+  const border   = msg.speaker === "customer" ? "1px solid #e5e7eb" : "none";
+  const avBg     = msg.isAiMode ? "#5b21b6" : msg.speaker==="osr" ? "#15803d" : msg.speaker==="ai" ? "#1d4ed8" : "#9ca3af";
+  const avLabel  = msg.speaker==="ai" ? "AI" : msg.speaker==="osr" ? "O" : "K";
+  const bRadius  = isRight ? "16px 4px 16px 16px" : "4px 16px 16px 16px";
+
+  return (
+    <div style={{display:"flex",alignItems:"flex-end",gap:7,flexDirection:isRight?"row-reverse":"row",margin:"3px 0"}}>
+      {/* Avatar */}
+      <div style={{width:30,height:30,borderRadius:"50%",background:avBg,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:11,fontWeight:700,flexShrink:0}}>
+        {avLabel}
+      </div>
+
+      {/* Content */}
+      <div style={{display:"flex",flexDirection:"column",alignItems:isRight?"flex-end":"flex-start",maxWidth:"63%"}}>
+        {msg.isAiMode && <div style={{fontSize:10,color:"#7c3aed",marginBottom:2,fontWeight:700}}>⚡ AI Knowledge Mode</div>}
+        {!msg.isAiMode && <div style={{fontSize:10,color:"#9ca3af",marginBottom:2}}>{SPK_LABEL[msg.speaker]}</div>}
+
+        <div onClick={onSel} className={`bubble${selected?" sel":""}`}
+          style={{background:bgColor,color:txtColor,border,borderRadius:bRadius}}>
+          {isEdit ? (
+            <div onClick={e=>e.stopPropagation()}>
+              <textarea value={editTxt} onChange={e=>onChangeTxt(e.target.value)} autoFocus rows={4}
+                style={{width:200,background:"rgba(255,255,255,0.15)",border:"1px solid rgba(255,255,255,0.35)",borderRadius:6,padding:5,fontSize:11,color:"inherit",resize:"none",outline:"none",display:"block"}}/>
+              <div style={{display:"flex",gap:4,marginTop:5}}>
+                <button onClick={onSaveEdit} className="btn" style={{background:"rgba(255,255,255,0.25)",color:"inherit",padding:"2px 10px",fontSize:11}}>✓ บันทึก</button>
+                <button onClick={onCancelEdit} className="btn" style={{background:"rgba(255,255,255,0.15)",color:"inherit",padding:"2px 8px",fontSize:11}}>✕</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{fontSize:12,lineHeight:1.55,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{renderRichText(msg.text)}</div>
+              {msg.edited && <div style={{fontSize:10,opacity:0.6,fontStyle:"italic",marginTop:2}}>✎ Edited</div>}
+            </>
+          )}
+        </div>
+
+        {msg.actionCard && !isEdit && <ActionCard card={msg.actionCard}/>}
+
+        {/* Controls */}
+        {!isEdit && (
+          <div style={{display:"flex",gap:3,marginTop:4,opacity:0.75}}>
+            <button title="GRC Review" onClick={onSel}  className="btn" style={{padding:"2px 6px",background:"#f3f0ff",color:"#5b21b6",border:"1px solid #ddd6fe",fontSize:10}}>🔍 GRC</button>
+            <button title="Edit"       onClick={onEdit} className="btn" style={{padding:"2px 6px",background:"#f0f9ff",color:"#0369a1",border:"1px solid #bae6fd",fontSize:10}}>✏️</button>
+            <button title="Duplicate"  onClick={onDup}  className="btn" style={{padding:"2px 6px",background:"#f0fdf4",color:"#15803d",border:"1px solid #bbf7d0",fontSize:10}}>⧉</button>
+            <button title="Delete"     onClick={onDel}  className="btn" style={{padding:"2px 6px",background:"#fef2f2",color:"#991b1b",border:"1px solid #fecaca",fontSize:10}}>🗑</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ──────────────────────────────────────────────────
+   GRC PANEL COMPONENT
+────────────────────────────────────────────────── */
+function GRCPanel({msg, onUpdate, onDel, onDup, onClose}) {
+  const [txt,    setTxt]    = useState("");
+  const [cmt,    setCmt]    = useState("");
+  const [intent, setIntent] = useState("");
+
+  useEffect(() => {
+    if (msg) { setTxt(msg.text); setCmt(msg.grcComment||""); setIntent(msg.intent||""); }
+  }, [msg?.id]);
+
+  if (!msg) {
+    return (
+      <div className="grc-panel" style={{alignItems:"center",justifyContent:"center",textAlign:"center",padding:24}}>
+        <div style={{fontSize:32,marginBottom:10}}>🛡️</div>
+        <div style={{fontSize:13,fontWeight:600,color:"#9ca3af"}}>เลือก Chat Bubble</div>
+        <div style={{fontSize:11,color:"#d1d5db",marginTop:6}}>เพื่อดูรายละเอียดและ GRC Review</div>
+        <div style={{marginTop:16,fontSize:10,color:"#e5e7eb",lineHeight:1.8}}>
+          ✏️ แก้ไขข้อความ<br/>
+          🏷️ กำหนด Risk Level<br/>
+          🛡️ อนุมัติ / ส่งแก้ไข<br/>
+          📝 เพิ่ม GRC Comment
+        </div>
+      </div>
+    );
+  }
+
+  const rs = RISK_STYLE[msg.riskLevel] || RISK_STYLE.Low;
+
+  function toggleTag(tag) {
+    const tags = msg.tags || [];
+    onUpdate({ tags: tags.includes(tag) ? tags.filter(t=>t!==tag) : [...tags, tag] });
+  }
+
+  return (
+    <div className="grc-panel">
+      {/* Header */}
+      <div style={{padding:"10px 14px",borderBottom:"1px solid #e5e7eb",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:7}}>
+          <span style={{fontSize:15}}>🛡️</span>
+          <span style={{fontWeight:700,fontSize:12,color:"#111"}}>GRC Review</span>
+          <span className="badge" style={{...rs}}>{msg.riskLevel} Risk</span>
+        </div>
+        <button onClick={onClose} className="btn" style={{padding:"2px 8px",background:"#f3f4f6",color:"#6b7280",fontSize:11}}>✕ ปิด</button>
+      </div>
+
+      <div className="scroll" style={{flex:1,padding:12,display:"flex",flexDirection:"column",gap:11}}>
+
+        {/* Speaker */}
+        <div>
+          <label className="field-label">Speaker</label>
+          <select value={msg.speaker} onChange={e=>onUpdate({speaker:e.target.value})} className="field-input">
+            <option value="customer">ลูกค้า</option>
+            <option value="osr">OSR</option>
+            <option value="ai">AI Assistant</option>
+            <option value="system">ระบบ</option>
+          </select>
+        </div>
+
+        {/* Risk Level */}
+        <div>
+          <label className="field-label">Risk Level</label>
+          <div style={{display:"flex",gap:4}}>
+            {ALL_RISK.map(r => (
+              <button key={r} onClick={()=>onUpdate({riskLevel:r})}
+                style={{flex:1,cursor:"pointer",padding:"4px 0",borderRadius:6,fontSize:11,fontWeight:600,border:msg.riskLevel===r?"2px solid currentColor":"1px solid transparent",...RISK_STYLE[r]}}>
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Approval Status */}
+        <div>
+          <label className="field-label">Approval Status</label>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:3}}>
+            {ALL_STATUS.map(s => (
+              <button key={s} onClick={()=>onUpdate({approvalStatus:s})}
+                style={{cursor:"pointer",padding:"4px 6px",borderRadius:6,fontSize:10,fontWeight:600,border:msg.approvalStatus===s?"1.5px solid currentColor":"1px solid transparent",...STATUS_STYLE[s]}}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Intent */}
+        <div>
+          <label className="field-label">Intent</label>
+          <input value={intent} onChange={e=>setIntent(e.target.value)} className="field-input" placeholder="เช่น initial_inquiry, price_check..."/>
+        </div>
+
+        {/* Message Text */}
+        <div>
+          <label className="field-label">Message Text</label>
+          <textarea value={txt} onChange={e=>setTxt(e.target.value)} rows={5} className="field-input"/>
+        </div>
+
+        {/* Tags */}
+        <div>
+          <label className="field-label">Tags</label>
+          <div style={{display:"flex",flexWrap:"wrap"}}>
+            {ALL_TAGS.map(tag => {
+              const on = (msg.tags||[]).includes(tag);
+              return (
+                <button key={tag} onClick={()=>toggleTag(tag)} className="tag-chip"
+                  style={{background:on?"#f0e8ff":"#f9fafb",color:on?"#5b21b6":"#9ca3af",borderColor:on?"#a78bfa":"#e5e7eb"}}>
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* GRC Comment */}
+        <div>
+          <label className="field-label" style={{color:"#b45309"}}>⚠️ GRC Comment</label>
+          <textarea value={cmt} onChange={e=>setCmt(e.target.value)} rows={4} className="field-input"
+            placeholder="ข้อสังเกต / ความเสี่ยง / ข้อเสนอแนะ..."
+            style={{background:"#fffbeb",borderColor:"#fcd34d"}}/>
+        </div>
+
+        {/* Saved Note */}
+        {msg.grcComment && (
+          <div style={{borderLeft:"3px solid",borderColor:rs.color,background:"#f9fafb",borderRadius:"0 6px 6px 0",padding:"6px 10px"}}>
+            <div style={{fontSize:10,fontWeight:700,color:"#6b7280",marginBottom:3}}>Saved GRC Note:</div>
+            <div style={{fontSize:11,color:"#374151",whiteSpace:"pre-wrap",lineHeight:1.5}}>{msg.grcComment}</div>
+          </div>
+        )}
+
+        {/* AI Mode toggle */}
+        {(msg.speaker==="ai") && (
+          <div style={{display:"flex",alignItems:"center",gap:8,background:"#f5f3ff",borderRadius:6,padding:"7px 10px",border:"1px solid #ddd6fe"}}>
+            <span style={{fontSize:11,color:"#5b21b6",fontWeight:600}}>⚡ AI Knowledge Mode</span>
+            <button onClick={()=>onUpdate({isAiMode:!msg.isAiMode})}
+              style={{marginLeft:"auto",padding:"2px 8px",borderRadius:12,border:"1px solid #a78bfa",background:msg.isAiMode?"#5b21b6":"white",color:msg.isAiMode?"white":"#5b21b6",fontSize:10,cursor:"pointer",fontWeight:600}}>
+              {msg.isAiMode?"ON ✓":"OFF"}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Action Buttons */}
+      <div style={{padding:10,borderTop:"1px solid #e5e7eb",display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
+        <button onClick={()=>onUpdate({text:txt,grcComment:cmt,intent,edited:true})}
+          className="btn" style={{background:"#5b21b6",color:"white",justifyContent:"center",fontWeight:600,padding:"7px"}}>
+          ✓ บันทึกการแก้ไข
+        </button>
+        <div style={{display:"flex",gap:5}}>
+          <button onClick={()=>onUpdate({approvalStatus:"Approved"})} className="btn"
+            style={{flex:1,background:"#d1fae5",color:"#065f46",border:"1px solid #a7f3d0",justifyContent:"center",fontSize:11,fontWeight:600}}>
+            ✅ Approved
+          </button>
+          <button onClick={()=>onUpdate({approvalStatus:"Need Revision"})} className="btn"
+            style={{flex:1,background:"#fee2e2",color:"#991b1b",border:"1px solid #fca5a5",justifyContent:"center",fontSize:11,fontWeight:600}}>
+            ⚠️ Need Revision
+          </button>
+        </div>
+        <div style={{display:"flex",gap:5}}>
+          <button onClick={onDup} className="btn" style={{flex:1,background:"#f3f4f6",color:"#374151",border:"1px solid #e5e7eb",justifyContent:"center",fontSize:11}}>⧉ Duplicate</button>
+          <button onClick={onDel} className="btn" style={{flex:1,background:"#fef2f2",color:"#991b1b",border:"1px solid #fecaca",justifyContent:"center",fontSize:11}}>🗑 Delete</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ──────────────────────────────────────────────────
+   MAIN APP COMPONENT
+────────────────────────────────────────────────── */
+function App() {
+  const [sc,       setSc]       = useState(() => JSON.parse(JSON.stringify(DEFAULT)));
+  const [stageId,  setStageId]  = useState("s1");
+  const [selMsgId, setSelMsgId] = useState(null);
+  const [aiOn,     setAiOn]     = useState(false);
+  const [aiSec,    setAiSec]    = useState(1200);
+  const [editId,   setEditId]   = useState(null);
+  const [editTxt,  setEditTxt]  = useState("");
+  const [addOpen,  setAddOpen]  = useState(false);
+  const [addSpk,   setAddSpk]   = useState("osr");
+  const [addTxt,   setAddTxt]   = useState("");
+  const chatRef = useRef(null);
+  const fileRef = useRef(null);
+
+  /* AI Mode Timer */
+  useEffect(() => {
+    if (!aiOn) return;
+    const t = setInterval(() => {
+      setAiSec(p => {
+        if (p <= 1) {
+          setAiOn(false);
+          addSys("AI Mode หมดเวลาแล้ว หากต้องการใช้งานต่อ กรุณากดเปิด AI Mode ใหม่");
+          return 1200;
+        }
+        return p - 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [aiOn]);
+
+  /* Auto-scroll */
+  useEffect(() => {
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [stageId, sc]);
+
+  const stage  = sc.stages.find(s => s.id === stageId) || sc.stages[0];
+  const selMsg = stage?.messages.find(m => m.id === selMsgId);
+  const approved = sc.stages.filter(s => s.status === "Approved").length;
+  const stageReplies = stageId === "s2"
+    ? ["ข้อมูลสินค้าและการใช้งาน","เข้า AI Mode","สร้างหน่วยงาน/ใบเสนอราคา","ให้ OSR ติดต่อกลับ"]
+    : stageId === "s4"
+    ? ["แก้ไขข้อมูลโครงการ","บันทึกและวิเคราะห์","ดู Site Code","ดูใบเสนอราคา"]
+    : ["สอบถามสินค้า","ขอเปิดหน่วยงาน","ดูราคา","จองวันเท","ติดตามรถ"];
+
+  function addSys(text) {
+    setSc(p => ({...p, stages: p.stages.map(s =>
+      s.id === stageId
+        ? {...s, messages:[...s.messages, {id:mkId(),speaker:"system",text,intent:"system_notify",riskLevel:"Low",approvalStatus:"Approved",tags:[],grcComment:"",edited:false}]}
+        : s
+    )}));
+  }
+
+  function updateMsg(mid, patch) {
+    setSc(p => ({...p, stages: p.stages.map(s =>
+      s.id === stageId
+        ? {...s, messages: s.messages.map(m => m.id===mid ? {...m,...patch} : m)}
+        : s
+    )}));
+  }
+
+  function delMsg(mid) {
+    setSc(p => ({...p, stages: p.stages.map(s =>
+      s.id === stageId ? {...s, messages: s.messages.filter(m => m.id!==mid)} : s
+    )}));
+    if (selMsgId === mid) setSelMsgId(null);
+  }
+
+  function dupMsg(mid) {
+    setSc(p => ({...p, stages: p.stages.map(s => {
+      if (s.id !== stageId) return s;
+      const i = s.messages.findIndex(m => m.id===mid);
+      const copy = {...s.messages[i], id:mkId(), edited:false};
+      const msgs = [...s.messages];
+      msgs.splice(i+1, 0, copy);
+      return {...s, messages:msgs};
+    })}));
+  }
+
+  function addMsg() {
+    if (!addTxt.trim()) return;
+    const msg = {id:mkId(), speaker:addSpk, text:addTxt, intent:"", riskLevel:"Low", approvalStatus:"Draft", tags:[], grcComment:"", edited:false, isAiMode:addSpk==="ai"&&aiOn};
+    setSc(p => ({...p, stages: p.stages.map(s => s.id===stageId ? {...s,messages:[...s.messages,msg]} : s)}));
+    setAddTxt(""); setAddOpen(false);
+  }
+
+  function updStageStatus(sid, status) {
+    setSc(p => ({...p, stages: p.stages.map(s => s.id===sid ? {...s,status} : s)}));
+  }
+
+  function doExport() {
+    const b = new Blob([JSON.stringify(sc,null,2)], {type:"application/json"});
+    const u = URL.createObjectURL(b);
+    const a = document.createElement("a"); a.href=u; a.download="cpac_flow.json"; a.click();
+    URL.revokeObjectURL(u);
+  }
+
+  function doImport(e) {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => { try { setSc(JSON.parse(ev.target.result)); } catch { alert("ไฟล์ JSON ไม่ถูกต้อง"); } };
+    r.readAsText(f); e.target.value="";
+  }
+
+  return (
+    <div className="app">
+      {/* ═══ LEFT SIDEBAR ═══ */}
+      <div className="sidebar">
+        {/* Logo */}
+        <div style={{padding:"10px 12px",borderBottom:"1px solid #e5e7eb",flexShrink:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:9}}>
+            <div style={{width:30,height:30,borderRadius:8,background:"#15803d",display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:15,fontWeight:800,flexShrink:0}}>C</div>
+            <div>
+              <div style={{fontWeight:700,fontSize:12,color:"#111",lineHeight:1.2}}>CPAC Flow Designer</div>
+              <div style={{fontSize:10,color:"#9ca3af"}}>GRC Review Tool</div>
+            </div>
+          </div>
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"#6b7280",marginBottom:3}}>
+            <span>Stages Approved</span>
+            <span style={{fontWeight:700}}>{approved} / {sc.stages.length}</span>
+          </div>
+          <div style={{height:5,background:"#e5e7eb",borderRadius:4,overflow:"hidden"}}>
+            <div style={{height:"100%",background:"#15803d",width:`${(approved/sc.stages.length)*100}%`,transition:"width 0.3s"}}/>
+          </div>
+        </div>
+
+        {/* Stage List */}
+        <div className="scroll" style={{flex:1}}>
+          <div style={{padding:"6px 12px 2px",fontSize:10,fontWeight:700,color:"#9ca3af",letterSpacing:"0.07em"}}>CONVERSATION STAGES</div>
+          {sc.stages.map((s,i) => {
+            const ss = STATUS_STYLE[s.status]||STATUS_STYLE.Draft;
+            return (
+              <button key={s.id} className={`stage-item${stageId===s.id?" active":""}`}
+                onClick={()=>{setStageId(s.id);setSelMsgId(null);}}>
+                <span style={{fontSize:10,color:"#9ca3af",minWidth:17,flexShrink:0}}>{(i+1).toString().padStart(2,"0")}</span>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:11,fontWeight:600,color:stageId===s.id?"#5b21b6":"#374151",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",marginBottom:2}}>{s.name}</div>
+                  <span className="badge" style={{...ss}}>{s.status}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Toolbar */}
+        <div style={{padding:"8px 10px",borderTop:"1px solid #e5e7eb",display:"flex",flexDirection:"column",gap:4,flexShrink:0}}>
+          <button onClick={doExport} className="btn" style={{background:"#f0fdf4",color:"#15803d",border:"1px solid #bbf7d0",justifyContent:"center",fontSize:11}}>⬇ Export JSON</button>
+          <button onClick={()=>fileRef.current?.click()} className="btn" style={{background:"#f0f9ff",color:"#0369a1",border:"1px solid #bae6fd",justifyContent:"center",fontSize:11}}>⬆ Import JSON</button>
+          <button onClick={()=>{setSc(JSON.parse(JSON.stringify(DEFAULT)));setSelMsgId(null);setStageId("s1");setAiOn(false);setAiSec(1200);}} className="btn" style={{background:"#fef2f2",color:"#991b1b",border:"1px solid #fecaca",justifyContent:"center",fontSize:11}}>↺ Reset Default</button>
+        </div>
+      </div>
+
+      {/* ═══ CHAT PANEL ═══ */}
+      <div className="chat-panel">
+        {/* Chat Header */}
+        <div style={{background:aiOn?"linear-gradient(135deg,#6d28d9,#4338ca)":"white",padding:"10px 14px",borderBottom:"1px solid #e5e7eb",display:"flex",alignItems:"center",gap:10,flexShrink:0,boxShadow:"0 1px 3px rgba(0,0,0,0.07)"}}>
+          <div style={{width:36,height:36,borderRadius:"50%",background:"#06C755",display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontWeight:800,fontSize:15,flexShrink:0}}>C</div>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontWeight:700,fontSize:13,color:aiOn?"white":"#111"}}>CPAC x ลูกค้า</div>
+            <div style={{fontSize:10,color:aiOn?"rgba(255,255,255,0.75)":"#9ca3af"}}>
+              {aiOn ? `⚡ AI Mode Active — ${fmtTime(aiSec)}` : "OSR + AI Assistant"}
+            </div>
+          </div>
+          <div style={{display:"flex",gap:6,alignItems:"center",flexShrink:0}}>
+            {aiOn && (
+              <button onClick={()=>setAiOn(false)} className="btn"
+                style={{background:"rgba(255,255,255,0.18)",color:"white",border:"1px solid rgba(255,255,255,0.35)",fontSize:11}}>
+                ⏹ หยุด
+              </button>
+            )}
+            <button onClick={()=>{if(!aiOn)setAiSec(1200);setAiOn(a=>!a);}} className="btn"
+              style={{background:aiOn?"rgba(255,255,255,0.18)":"#f5f3ff",color:aiOn?"white":"#5b21b6",border:aiOn?"1px solid rgba(255,255,255,0.35)":"1px solid #ddd6fe",fontSize:11,fontWeight:600}}>
+              {aiOn ? `⚡ ต่อเวลา (${fmtTime(aiSec)})` : "⚡ เปิด AI Mode"}
+            </button>
+          </div>
+        </div>
+
+        {/* Stage Indicator + quick status buttons */}
+        <div style={{background:"white",padding:"5px 14px",borderBottom:"1px solid #f3f4f6",display:"flex",alignItems:"center",gap:6,flexShrink:0,flexWrap:"wrap"}}>
+          <span style={{fontSize:11,fontWeight:700,color:"#374151"}}># {stage?.name}</span>
+          {stage && <span className="badge" style={{...STATUS_STYLE[stage.status]}}>{stage.status}</span>}
+          <div style={{marginLeft:"auto",display:"flex",gap:3,flexWrap:"wrap"}}>
+            {ALL_STATUS.map(st => (
+              <button key={st} onClick={()=>updStageStatus(stageId,st)}
+                style={{padding:"2px 7px",borderRadius:9,fontSize:9,fontWeight:700,cursor:"pointer",border:stage?.status===st?"1.5px solid currentColor":"1px solid transparent",...STATUS_STYLE[st]}}>
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div ref={chatRef} className="scroll" style={{flex:1,padding:"12px 14px",display:"flex",flexDirection:"column",gap:4}}>
+          {stage?.messages.map(msg => (
+            <MsgBubble key={msg.id} msg={msg} selected={selMsgId===msg.id}
+              editId={editId} editTxt={editTxt}
+              onSel={()=>setSelMsgId(msg.id===selMsgId?null:msg.id)}
+              onEdit={()=>{setEditId(msg.id);setEditTxt(msg.text);}}
+              onSaveEdit={()=>{updateMsg(msg.id,{text:editTxt,edited:true});setEditId(null);}}
+              onCancelEdit={()=>setEditId(null)}
+              onChangeTxt={setEditTxt}
+              onDel={()=>delMsg(msg.id)}
+              onDup={()=>dupMsg(msg.id)}
+            />
+          ))}
+
+          {/* Add Message Form */}
+          {addOpen && (
+            <div style={{background:"white",border:"1.5px dashed #a78bfa",borderRadius:10,padding:10,marginTop:5}}>
+              <div style={{display:"flex",gap:6,marginBottom:6,alignItems:"center"}}>
+                <select value={addSpk} onChange={e=>setAddSpk(e.target.value)} className="field-input" style={{width:"auto"}}>
+                  <option value="customer">ลูกค้า</option>
+                  <option value="osr">OSR</option>
+                  <option value="ai">AI</option>
+                  <option value="system">ระบบ</option>
+                </select>
+                <span style={{fontSize:11,color:"#9ca3af"}}>เพิ่มข้อความใหม่</span>
+              </div>
+              <textarea value={addTxt} onChange={e=>setAddTxt(e.target.value)} rows={3}
+                placeholder="พิมพ์ข้อความ..." autoFocus className="field-input" style={{display:"block",marginBottom:6}}/>
+              <div style={{display:"flex",gap:6}}>
+                <button onClick={addMsg} className="btn" style={{background:"#5b21b6",color:"white",fontWeight:600}}>✓ บันทึก</button>
+                <button onClick={()=>{setAddOpen(false);setAddTxt("");}} className="btn" style={{background:"#f3f4f6",color:"#6b7280"}}>✕ ยกเลิก</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Bar */}
+        <div style={{background:"white",borderTop:"1px solid #e5e7eb",padding:"8px 14px",display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",flexShrink:0}}>
+          <button onClick={()=>setAddOpen(true)} className="btn" style={{background:"#5b21b6",color:"white",fontWeight:600,fontSize:12}}>+ เพิ่มข้อความ</button>
+          {stageReplies.map(b => (
+            <button key={b} className="btn" style={{background:"#f0f2f5",color:"#374151",fontSize:11,border:"1px solid #e5e7eb"}}>{b}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* ═══ GRC PANEL ═══ */}
+      <GRCPanel
+        msg={selMsg}
+        onUpdate={p => selMsg && updateMsg(selMsg.id, p)}
+        onDel={()  => selMsg && delMsg(selMsg.id)}
+        onDup={()  => selMsg && dupMsg(selMsg.id)}
+        onClose={()=> setSelMsgId(null)}
+      />
+
+      <input ref={fileRef} type="file" accept=".json" style={{display:"none"}} onChange={doImport}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
